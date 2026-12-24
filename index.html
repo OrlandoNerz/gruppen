@@ -151,6 +151,9 @@ header h1.logo{display:flex;align-items:center;gap:8px;font-size:27px}.logo svg{
 @media screen and (min-width:861px) and (max-width:1150px){header{gap:6px}header .btn,header select,nav button{font-size:15px;padding-left:7px;padding-right:7px}header select{max-width:125px}header h1.logo{font-size:20px}}
 :root.app{--top:calc(env(safe-area-inset-top,0px) + 22px)}
 a{color:var(--ink);font-weight:500}
+.step span{white-space:nowrap}.btn.wide{padding-left:6px;padding-right:6px;text-align:center}
+@media screen and (min-width:861px) and (max-width:1365px){.step{gap:9px}aside.card .btn.pri{font-size:16px}header select{max-width:178px}}
+@media screen and (min-width:861px) and (max-width:1060px){header select{max-width:135px}}
 </style>
 </head>
 <body>
@@ -487,8 +490,8 @@ function vEmpty(){return `<div class="card empty"><h2>Noch keine Klasse angelegt
   <p>Lege eine Klasse an und füge die Namensliste ein. Alle Angaben bleiben in diesem Browser.</p>
   <div class="row"><button class="btn pri" data-act="new">Klasse anlegen</button><button class="btn" data-act="demo">Beispielklasse laden</button><button class="btn" data-act="pick">Sicherung laden</button></div>
   <p style="margin:16px 0 0"><a href="anleitung.html">Anleitung öffnen</a></p></div>`}
-function importForm(){return `<label class="f"><span>Namen, einer pro Zeile (aus Excel oder IServ einfügen)</span><textarea class="in" id="names" autocomplete="off" spellcheck="false"></textarea></label>
-  <label class="f"><span>Reihenfolge in der Liste</span><select class="in" id="order"><option value="auto">automatisch erkennen</option><option value="v">Vorname zuerst</option><option value="n">Nachname zuerst</option></select></label>
+function importForm(){return `<label class="f"><span>Namen, einer pro Zeile. Vornamen genügen. Einfügen aus Excel oder IServ geht auch.</span><textarea class="in" id="names" autocomplete="off" spellcheck="false"></textarea></label>
+  <label class="f"><span>Reihenfolge in der Liste</span><select class="in" id="order"><option value="auto">automatisch erkennen</option><option value="v">Vorname zuerst</option><option value="n">Nachname zuerst</option><option value="f">nur Vornamen, Zeilen genau so übernehmen</option></select></label>
   <label class="chk"><input type="checkbox" id="firstOnly" checked><span>Nur Vornamen speichern (bei gleichen Vornamen mit Anfangsbuchstaben des Nachnamens)</span></label>
   <p id="prev" class="mute"></p>`}
 function vNew(){return `<div class="card empty"><h2>Klasse anlegen</h2><label class="f"><span>Bezeichnung</span><input class="in" id="cname" placeholder="z. B. 8b Deutsch" maxlength="40"></label>${importForm()}
@@ -641,7 +644,8 @@ function parseNames(text,order,firstOnly){
     if(header&&iv>=0){v=f[iv]||"";n=inn>=0?f[inn]||"":"";if(ig>=0){const g=(f[ig]||"").toLowerCase();sex=/^(w|f)/.test(g)?"w":/^m/.test(g)?"m":""}}
     else{
       f=f.filter(x=>x&&!/^\d+\.?$/.test(x));if(!f.length)return null;
-      if(f.length===1){
+      if(order==="f")v=f.join(" ").replace(/^\d+[.)]?\s+/,"");
+      else if(f.length===1){
         const t=f[0].replace(/^\d+[.)]?\s+/,"");
         if(t.includes(",")){const [a,...b]=t.split(",").map(x=>x.trim());if(order==="v"){v=a;n=b.join(" ")}else{n=a;v=b.join(" ")}}
         else{const w=t.split(/\s+/);if(w.length===1)v=t;else if(order==="n"){n=w[0];v=w.slice(1).join(" ")}else{n=w.pop();v=w.join(" ")}}
