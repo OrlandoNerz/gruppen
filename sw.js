@@ -1,4 +1,4 @@
-/* Gruppen-App: Start ohne Internet. Erst das Netz fragen (höchstens 3 s), sonst die gespeicherte Fassung nehmen. */
+/* ShakeItUp: Start ohne Internet. Erst das Netz fragen (höchstens 3 s), sonst die gespeicherte Fassung nehmen. */
 const C="gruppen-app";
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(async c=>{await c.add(new Request("./",{cache:"reload"}));await c.add("icon.png").catch(()=>{})}));self.skipWaiting()});
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
