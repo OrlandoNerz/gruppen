@@ -491,9 +491,9 @@ function vEmpty(){return `<div class="card empty"><h2>Noch keine Klasse angelegt
   <div class="row"><button class="btn pri" data-act="new">Klasse anlegen</button><button class="btn" data-act="demo">Beispielklasse laden</button><button class="btn" data-act="pick">Sicherung laden</button></div>
   <p style="margin:16px 0 0"><a href="anleitung.html">Anleitung öffnen</a></p></div>`}
 function importForm(){return `<label class="f"><span>Namen, einer pro Zeile. Vornamen genügen. Einfügen aus Excel oder IServ geht auch.</span><textarea class="in" id="names" autocomplete="off" spellcheck="false"></textarea></label>
+  <p id="prev" class="mute small" aria-live="polite"></p><p id="dup" class="hint" role="status" hidden></p>
   <label class="f"><span>Reihenfolge in der Liste</span><select class="in" id="order"><option value="auto">automatisch erkennen</option><option value="v">Vorname zuerst</option><option value="n">Nachname zuerst</option><option value="f">nur Vornamen, Zeilen genau so übernehmen</option></select></label>
-  <label class="chk"><input type="checkbox" id="firstOnly" checked><span>Nur Vornamen speichern (bei gleichen Vornamen mit Anfangsbuchstaben des Nachnamens)</span></label>
-  <p id="prev" class="mute"></p>`}
+  <label class="chk"><input type="checkbox" id="firstOnly" checked><span>Nur Vornamen speichern (bei gleichen Vornamen mit Anfangsbuchstaben des Nachnamens)</span></label>`}
 function vNew(){return `<div class="card empty"><h2>Klasse anlegen</h2><label class="f"><span>Bezeichnung</span><input class="in" id="cname" placeholder="z. B. 8b Deutsch" maxlength="40"></label>${importForm()}
   <div class="row"><button class="btn pri" data-act="create">Klasse anlegen</button><button class="btn" data-act="view" data-v="${db.classes.length?"groups":"empty"}">Abbrechen</button></div></div>`}
 const selc=(k,v,o)=>`<select class="in" data-set="${k}">${o.map(([a,t])=>`<option value="${esc(a)}" ${v===a?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
@@ -658,25 +658,33 @@ function parseNames(text,order,firstOnly){
   const key=s=>s.toLowerCase();
   const out=rows.map(r=>{
     const same=rows.filter(q=>q!==r&&key(q.v)===key(r.v));
+    if(/^\p{L}\.?$/u.test(r.n))return {name:r.v+" "+r.n,sex:r.sex}; /* "Ben K" bleibt, wie es getippt wurde */
     if(!same.length||!r.n)return {name:r.v,sex:r.sex};
     let k=1;while(k<r.n.length&&same.some(q=>key(q.n.slice(0,k))===key(r.n.slice(0,k))))k++;
     return {name:`${r.v} ${r.n.slice(0,k)}${k<r.n.length?".":""}`,sex:r.sex};
   });
   return out;
 }
-/* Doppelte Namen innerhalb der Liste durchnummerieren, vorhandene überspringen */
+/* Doppelte Namen der Liste werden nummeriert und gemeldet, in der Klasse vorhandene übersprungen */
 function newPupils(existing){
-  const l=parseNames($("#names").value,$("#order").value,$("#firstOnly").checked),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[];let skip=0;
+  const l=parseNames($("#names").value,$("#order").value,$("#firstOnly").checked),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[],skip=[],dup=new Map();
   for(const r of l){
-    if(have.has(r.name.toLowerCase())){skip++;continue}
-    const k=r.name.toLowerCase(),z=(seen.get(k)||0)+1;seen.set(k,z);
+    const k=r.name.toLowerCase();
+    if(have.has(k)){skip.push(r.name);continue}
+    const z=(seen.get(k)||0)+1;seen.set(k,z);if(z>1)dup.set(k,[dup.has(k)?dup.get(k)[0]:r.name,z]);
     add.push({id:uid(),name:z>1?`${r.name} (${z})`:r.name,sex:r.sex,lvl:"",tags:[]});
   }
-  return {add,skip};
+  return {add,skip,dup:[...dup.values()]};
 }
+const quote=a=>a.map(x=>`„${x}“`).join(", ").replace(/, ([^,]*)$/," und $1");
 function preview(){
-  const el=$("#prev");if(!el)return;const {add,skip}=newPupils(view==="pupils"?cls().pupils:[]);
-  el.textContent=add.length||skip?`${add.length} ${add.length===1?"Name":"Namen"}: ${add.map(p=>p.name).join(", ")}${skip?` (${skip} bereits vorhanden, übersprungen)`:""}`:"Vorschau erscheint hier.";
+  const el=$("#prev");if(!el)return;const {add,skip,dup}=newPupils(view==="pupils"?cls().pupils:[]);
+  el.textContent=add.length||skip.length?`${add.length} ${add.length===1?"Name":"Namen"}${add.length?": "+add.map(p=>p.name).join(", "):""}${skip.length?` (${skip.length} bereits vorhanden, übersprungen)`:""}`:"Hier erscheint die Vorschau.";
+  const m=[];
+  if(dup.length){const e=dup[0][0],one=/ \S\.?$/.test(e);
+    m.push(`${dup.map(([n,z])=>`„${n}“ kommt ${z===2?"zweimal":z+"-mal"} vor`).join(", ")}. Ergänze ${one?"einen weiteren":"den ersten"} Buchstaben des Nachnamens${one?"":`, zum Beispiel „${e} K“`}.`)}
+  if(skip.length&&skip.length<4)m.push(`${quote(skip)} gibt es in dieser Klasse schon. Ist es jemand anderes, ergänze den ersten Buchstaben des Nachnamens.`);
+  $("#dup").hidden=!m.length;$("#dup").textContent=m.join(" ");
 }
 
 /* ---------- Beamer und Animation ---------- */
@@ -952,7 +960,7 @@ document.addEventListener("change",e=>{
   else if(t.id==="lock"){db.lock=t.checked;save(false)}
   else if(t.id==="showAttr"){showAttr=t.checked;render()}
   else if(t.id==="rename"){c.name=t.value.trim()||c.name;save();render()}
-  else if(d.pname){const p=pup(c,d.pname);p.name=t.value.trim()||p.name;t.value=p.name;save()}
+  else if(d.pname){const p=pup(c,d.pname);p.name=t.value.trim()||p.name;t.value=p.name;save();if(c.pupils.some(q=>q!==p&&q.name.toLowerCase()===p.name.toLowerCase()))toast(`„${p.name}“ gibt es in dieser Klasse zweimal. Ergänze einen Buchstaben des Nachnamens.`)}
   else if(d.ptags){pup(c,d.ptags).tags=[...new Set(t.value.split(",").map(x=>x.trim().slice(0,40)).filter(Boolean))];if(c.set.tag&&!allTags(c).includes(c.set.tag))c.set.tag="";save()}
   else if(d.gname){c.cur.groups[+d.gname].name=t.value=t.value.trim();save()}
   else if(["order","firstOnly"].includes(t.id))preview();
