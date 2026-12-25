@@ -154,6 +154,14 @@ a{color:var(--ink);font-weight:500}
 .step span{white-space:nowrap}.btn.wide{padding-left:6px;padding-right:6px;text-align:center}
 @media screen and (min-width:861px) and (max-width:1365px){.step{gap:9px}aside.card .btn.pri{font-size:16px}header select{max-width:178px}}
 @media screen and (min-width:861px) and (max-width:1060px){header select{max-width:135px}}
+
+.snd{position:relative;display:flex}.snd>.btn{padding:4px 9px}.snd svg{width:24px;height:24px;display:block}
+#sndm{position:absolute;bottom:calc(100% + 10px);left:0;z-index:5;background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:10px;display:grid;gap:6px;width:170px}#sndm[hidden]{display:none}#sndm b{padding:0 6px}
+#sndm button{font:inherit;font-weight:500;color:var(--ink);background:#eef3ff;border:0;border-radius:10px;min-height:44px;padding:4px 12px;text-align:left;cursor:pointer}#sndm button[aria-pressed=true]{background:var(--ink);color:#fff}
+[data-act=t-go]{min-width:78px}.bbar .btn.stop{background:#c4233b;color:#fff}
+.app [data-act=b-full]{display:none}
+.more{margin:0 0 16px}.more summary{cursor:pointer;font-weight:500;padding:6px 0}
+.bbar [data-act=b-close]{margin-left:auto}
 </style>
 </head>
 <body>
@@ -169,7 +177,7 @@ a{color:var(--ink);font-weight:500}
     <button class="btn" data-act="b-undo">Rückgängig</button>
     <div class="seg" id="modes" role="group" aria-label="Ansicht"></div>
     <button class="btn" data-act="t-show">Timer</button>
-    <div id="timer" hidden><button class="btn" data-act="t-less" aria-label="eine Minute weniger">−</button><b id="clock" role="timer"></b><button class="btn" data-act="t-more" aria-label="eine Minute mehr">+</button><button class="btn" data-act="t-go">Start</button><button class="btn" data-act="t-reset" aria-label="Timer zurücksetzen">↺</button></div>
+    <div id="timer" hidden><button class="btn" data-act="t-less" aria-label="eine Minute weniger">−</button><b id="clock" role="timer"></b><button class="btn" data-act="t-more" aria-label="eine Minute mehr">+</button><button class="btn" data-act="t-go">Start</button><button class="btn" data-act="t-reset" aria-label="Timer zurücksetzen">↺</button><div class="snd"><button class="btn" data-act="t-snd" aria-expanded="false"></button><div id="sndm" role="group" aria-label="Alarmton" hidden></div></div></div>
     <span class="sp"></span>
     <button class="btn" data-act="b-full">Vollbild</button>
     <button class="btn" data-act="b-close">Schließen</button>
@@ -189,12 +197,12 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const deDate=s=>s.split("-").reverse().join(".");
-const DEF={by:"size",size:4,count:6,rest:"larger",level:"egal",sex:"egal",tag:"",hist:true,anim:true,num:true,roleOn:false,roles:["Zeitwächter/-in","Schriftführer/-in","Präsentator/-in","Materialholer/-in"],topicOn:false,topics:[],topicFor:"group",topicMode:"order",mins:10,sound:true,auto:true};
+const DEF={by:"size",size:4,count:6,rest:"larger",level:"egal",sex:"egal",tag:"",hist:true,anim:true,num:true,roleOn:false,roles:["Zeitwächter/-in","Schriftführer/-in","Präsentator/-in","Materialholer/-in"],topicOn:false,topics:[],topicFor:"group",topicMode:"order",mins:10,auto:true};
 const LV={"++":2,"+":1,"0":0,"-":-1,"--":-2}, LVN=["++","+","0","-","--"], lvT=v=>v.replace(/-/g,"−");
 /* Gruppe 0 → A, 25 → Z, 26 → AA */
 const letter=i=>(i>25?letter(Math.floor(i/26)-1):"")+String.fromCharCode(65+i%26);
 const label=(g,i)=>g.name||"Gruppe "+letter(i);
-let db={app:APP,v:4,classes:[],active:null,backup:null,dirty:false,lock:true};
+let db={app:APP,v:4,classes:[],active:null,backup:null,dirty:false,lock:true,alarm:"gong"};
 let view="groups", sel=null, ruleSel=new Set(), showAttr=false, undo=[], storeOK=true;
 
 function str(x,max=80){return typeof x==="string"?x.slice(0,max):""}
@@ -226,14 +234,16 @@ function clean(d){
     const s={...DEF,...(c.set||{})};
     const cg=c.cur&&c.cur.groups?grp(c.cur.groups):null;
     return {id:str(c.id)||uid(),name:str(c.name)||"Klasse",pupils,mod:stamp(c.mod),syn:stamp(c.syn),
-      set:{by:one(s.by,["size","count"],"size"),size:int(s.size,4),count:int(s.count,6),rest:one(s.rest,["larger","smaller"],"larger"),level:one(s.level,["egal","mix","homo"],"egal"),sex:one(s.sex,["egal","mix","mix2","sep"],"egal"),tag:str(s.tag,40),hist:bool(s.hist,true),anim:s.anim!=="aus"&&s.anim!==false,num:bool(s.num,true),roleOn:bool(s.roleOn,false),roles:c.set&&c.set.roles?role(s.roles):DEF.roles,topicOn:bool(s.topicOn,false),topics:lines(s.topics,40),topicFor:one(s.topicFor,["group","num"],"group"),topicMode:one(s.topicMode,["order","draw"],"order"),mins:int(s.mins,10),sound:bool(s.sound,true),auto:bool(s.auto,true)},
+      set:{by:one(s.by,["size","count"],"size"),size:int(s.size,4),count:int(s.count,6),rest:one(s.rest,["larger","smaller"],"larger"),level:one(s.level,["egal","mix","homo"],"egal"),sex:one(s.sex,["egal","mix","mix2","sep"],"egal"),tag:str(s.tag,40),hist:bool(s.hist,true),anim:s.anim!=="aus"&&s.anim!==false,num:bool(s.num,true),roleOn:bool(s.roleOn,false),roles:c.set&&c.set.roles?role(s.roles):DEF.roles,topicOn:bool(s.topicOn,false),topics:lines(s.topics,40),topicFor:one(s.topicFor,["group","num"],"group"),topicMode:one(s.topicMode,["order","draw"],"order"),mins:int(s.mins,10),auto:bool(s.auto,true)},
       tables:(Array.isArray(c.tables)?c.tables:[]).filter(t=>Number.isInteger(t)&&t>=0&&t<COLS*ROWS),
       absent:{day:str(c.absent&&c.absent.day),ids:keep(c.absent&&c.absent.ids)},
       rules:(c.rules||[]).map(r=>({id:str(r.id)||uid(),type:r.type==="never"?"never":"together",ids:keep(r.ids)})).filter(r=>r.ids.length>1),
       cur:cg?{groups:cg,pins:keep(c.cur.pins),saved:!!c.cur.saved,hid:str(c.cur.hid),...more(c.cur),...meta(cg,c.cur,byLevel(s))}:null,
       hist:(c.hist||[]).map(h=>{const g=grp(h.groups);return {id:str(h.id)||uid(),day:/^\d{4}-\d\d-\d\d$/.test(h.day)?h.day:today(),title:str(h.title),groups:g,...more(h),...meta(g,h,false)}})};
   });
-  return {app:APP,v:4,classes,active:classes.some(c=>c.id===d.active)?d.active:(classes[0]||{}).id||null,backup:/^\d{4}-\d\d-\d\d$/.test(d.backup)?d.backup:null,dirty:!!d.dirty,lock:bool(d.lock,true)};
+  return {app:APP,v:4,classes,active:classes.some(c=>c.id===d.active)?d.active:(classes[0]||{}).id||null,backup:/^\d{4}-\d\d-\d\d$/.test(d.backup)?d.backup:null,dirty:!!d.dirty,lock:bool(d.lock,true),
+    /* Bis Version 4.7 gab es je Klasse nur „Ton am Ende“ */
+    alarm:one(d.alarm,["aus","gong","wecker","melodie"],d.classes.some(c=>c.set&&c.set.sound===false)?"aus":"gong")};
 }
 function load(){try{const t=localStorage.getItem(KEY);if(t)db=clean(JSON.parse(t))}catch(e){if(e&&e.name==="SecurityError")storeOK=false}}
 /* mod = letzte Änderung der Klasse, syn = Stand beim letzten Austausch über eine Sicherung */
@@ -490,11 +500,10 @@ function vEmpty(){return `<div class="card empty"><h2>Noch keine Klasse angelegt
   <p>Lege eine Klasse an und füge die Namensliste ein. Alle Angaben bleiben in diesem Browser.</p>
   <div class="row"><button class="btn pri" data-act="new">Klasse anlegen</button><button class="btn" data-act="demo">Beispielklasse laden</button><button class="btn" data-act="pick">Sicherung laden</button></div>
   <p style="margin:16px 0 0"><a href="anleitung.html">Anleitung öffnen</a></p></div>`}
-function importForm(){return `<label class="f"><span>Namen, einer pro Zeile. Vornamen genügen. Einfügen aus Excel oder IServ geht auch.</span><textarea class="in" id="names" autocomplete="off" spellcheck="false"></textarea></label>
+function importForm(){return `<label class="f"><span>Vornamen, einer pro Zeile. Einfügen aus Excel oder IServ geht auch, gespeichert werden nur die Vornamen.</span><textarea class="in" id="names" autocomplete="off" spellcheck="false"></textarea></label>
   <p id="prev" class="mute small" aria-live="polite"></p><p id="dup" class="hint" role="status" hidden></p>
-  <label class="f"><span>Reihenfolge in der Liste</span><select class="in" id="order"><option value="auto">automatisch erkennen</option><option value="v">Vorname zuerst</option><option value="n">Nachname zuerst</option><option value="f">nur Vornamen, Zeilen genau so übernehmen</option></select></label>
-  <label class="chk"><input type="checkbox" id="firstOnly" checked><span>Nur Vornamen speichern (bei gleichen Vornamen mit Anfangsbuchstaben des Nachnamens)</span></label>`}
-function vNew(){return `<div class="card empty"><h2>Klasse anlegen</h2><label class="f"><span>Bezeichnung</span><input class="in" id="cname" placeholder="z. B. 8b Deutsch" maxlength="40"></label>${importForm()}
+  <details class="more"><summary>Namen falsch erkannt?</summary><label class="f"><span>Reihenfolge in der Liste</span><select class="in" id="order"><option value="auto">automatisch erkennen</option><option value="v">Vorname zuerst</option><option value="n">Nachname zuerst</option><option value="f">nur Vornamen, Zeilen genau so übernehmen</option></select></label></details>`}
+function vNew(){return `<div class="card empty"><h2>Klasse anlegen</h2><label class="f"><span>Bezeichnung</span><input class="in" id="cname" placeholder="z. B. 8c" maxlength="40"></label>${importForm()}
   <div class="row"><button class="btn pri" data-act="create">Klasse anlegen</button><button class="btn" data-act="view" data-v="${db.classes.length?"groups":"empty"}">Abbrechen</button></div></div>`}
 const selc=(k,v,o)=>`<select class="in" data-set="${k}">${o.map(([a,t])=>`<option value="${esc(a)}" ${v===a?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
 const pill=(c,x,gi,num,bare)=>`<button class="m ${sel===x.id?"sel":""}" data-m="${esc(x.id)}" data-act="pick-m" data-id="${esc(x.id)}">${num?`<i>${x.t}</i>`:""}<span><b class="nm">${esc(nm(c,x.id))}</b>${!bare&&roleOf(c,x.id)?`<small>${esc(roleOf(c,x.id))}</small>`:""}</span></button>`;
@@ -526,13 +535,13 @@ function vResult(c){
   return `<div class="row tools"><button class="btn" data-act="beam">Am Beamer zeigen</button><button class="btn" data-act="remix">Neu mischen</button><button class="btn" data-act="undo" ${canUndo(c)?"":"disabled"}>Rückgängig</button><button class="btn" data-act="copy">Kopieren</button><button class="btn" data-act="print">Drucken</button></div>
   ${lost.length||gone.length?`<div class="hint row" style="margin-bottom:14px"><span>${[lost.length?`Noch ohne Gruppe: ${n(lost)}.`:"",gone.length?`Fehlt, steht aber in einer Gruppe: ${n(gone)}.`:""].join(" ")}</span><button class="btn" data-act="adapt">Gruppen anpassen</button></div>`:""}
   <div class="gs ${c.set.roleOn?"wd":""}">${c.cur.groups.map((g,i)=>`<div class="g c${i%12}" data-g="${i}">${big(g,i)}${g.name?`<div class="gn">${esc(g.name)}</div>`:""}${tp(topicOf(c,"group",i))}${numbered(c,g).map(x=>pill(c,x,i,c.set.num)).join("")}</div>`).join("")}</div>
-  <div class="row" style="margin-top:22px">${c.cur.saved?'<span class="mute">Im Verlauf gespeichert.</span>':'<input class="in" id="htitle" style="flex:1;max-width:280px" maxlength="80" placeholder="Anlass (freiwillig)" aria-label="Anlass"><button class="btn" data-act="keep">Im Verlauf speichern</button>'}</div>
+  <div class="row" style="margin-top:22px">${c.cur.saved?'<span class="mute">Im Verlauf gespeichert.</span>':'<input class="in" id="htitle" style="flex:1;max-width:280px" maxlength="80" placeholder="Anlass (optional)" aria-label="Anlass"><button class="btn" data-act="keep">Im Verlauf speichern</button>'}</div>
   <p class="mute small" style="margin-top:14px">Namen auf einen anderen Namen ziehen tauscht beide, auf eine freie Stelle ziehen verschiebt. Antippen geht auch: erst den Namen, dann das Ziel.</p>`;
 }
 const CN={sex:"Geschlecht",lvl:"Leistung"};
 const opt=(p,k,o)=>`<div class="seg" role="group" aria-label="${CN[k]} von ${esc(p.name)}">${o.map(v=>`<button data-act="attr" data-id="${esc(p.id)}" data-k="${k}" data-val="${v}" aria-pressed="${p[k]===v}">${lvT(v)}</button>`).join("")}</div>`;
 function vPupils(c){return `<div class="card"><div class="row"><label class="f" style="flex:1;max-width:320px"><span>Bezeichnung der Klasse</span><input class="in" id="rename" value="${esc(c.name)}" maxlength="40"></label><span class="sp"></span><button class="btn link" data-act="delclass">Klasse löschen</button></div>
-  ${c.pupils.length?`<p class="mute small">Leistung: ++ sehr stark, + stark, 0 mittel, − schwach, −− sehr schwach. Alle Angaben sind freiwillig, erneutes Antippen löscht sie. Eigene Merkmale mit Komma trennen, z. B. „erklärt gut, Tablet“.</p>
+  ${c.pupils.length?`<p class="mute small">Leistung: ++ sehr stark, + stark, 0 mittel, − schwach, −− sehr schwach. Alle Angaben sind optional, erneutes Antippen löscht sie. Eigene Merkmale mit Komma trennen, z. B. „erklärt gut, Tablet“.</p>
   <div class="scroll"><table><thead><tr><th>Name</th><th>Leistung</th><th>w/m</th><th>Eigene Merkmale</th><th></th></tr></thead><tbody>
   ${sorted(c).map(p=>`<tr><td><input class="in" data-pname="${esc(p.id)}" value="${esc(p.name)}" maxlength="80" aria-label="Name"></td><td>${opt(p,"lvl",LVN)}</td><td>${opt(p,"sex",["w","m"])}</td><td><input class="in" data-ptags="${esc(p.id)}" value="${esc(p.tags.join(", "))}" aria-label="Eigene Merkmale von ${esc(p.name)}"></td><td><button class="btn link" data-act="delp" data-id="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">Entfernen</button></td></tr>`).join("")}</tbody></table></div>`:""}</div>
   <div class="card"><h2>Schüler hinzufügen</h2>${importForm()}<button class="btn pri" data-act="addp">Hinzufügen</button></div>`}
@@ -564,7 +573,7 @@ function vSettings(c){
   </div></div>
   ${q?`<div class="card"><h2>Aktuelle Gruppen</h2>
     ${ck.length?`<div class="hint" style="margin-bottom:14px">${ck.map(x=>esc(x.t)).join("<br>")}</div>`:""}
-    <p class="mute small">Antippen hält jemanden beim Neumischen in seiner Gruppe. Gruppennamen sind freiwillig.</p>
+    <p class="mute small">Antippen hält jemanden beim Neumischen in seiner Gruppe. Gruppennamen sind optional.</p>
     <label class="chk"><input type="checkbox" id="showAttr" ${showAttr?"checked":""}><span>Merkmale anzeigen</span></label>
     <div class="lk">${q.groups.map((g,i)=>`<div class="c${i%12}"><h3>Gruppe ${letter(i)}</h3><input class="in" value="${esc(g.name)}" data-gname="${i}" maxlength="30" placeholder="eigener Name" aria-label="Eigener Name für Gruppe ${letter(i)}"><div class="chips">${numbered(c,g).map(x=>{const p=pup(c,x.id),on=q.pins.includes(x.id);
       return `<button class="chip" data-act="pin" data-id="${esc(x.id)}" aria-pressed="${on}">${LOCK(on)}<span>${esc(nm(c,x.id))}${showAttr&&p?` <span class="attr">${esc([lvT(p.lvl),p.sex,...p.tags].filter(Boolean).join(", "))}</span>`:""}</span></button>`}).join("")}</div></div>`).join("")}</div></div>`:""}`;
@@ -612,8 +621,7 @@ function vExtras(c){
     <p class="mute small">Wer eine Rolle laut Verlauf schon hatte, bekommt sie möglichst nicht wieder. Grundlage sind die gespeicherten Einteilungen.</p>
     ${s.roleOn&&q?'<button class="btn" data-act="reroll">Rollen neu verteilen</button>':""}</div>
   <div class="card"><h2>Timer</h2><label class="f"><span>Startzeit in Minuten</span><input class="in" type="number" min="1" max="99" data-num="mins" value="${s.mins}"></label>
-    <label class="chk"><input type="checkbox" data-chk="sound" ${s.sound?"checked":""}><span>Ton am Ende</span></label>
-    <p class="mute small" style="margin:0">Du startest den Timer in der Beameransicht.</p></div>
+    <p class="mute small" style="margin:0">Du startest den Timer in der Beameransicht. Dort wählst du über das Lautsprecher-Symbol auch den Alarmton.</p></div>
   </div><div>
   <div class="card"><h2>Themen</h2>
     <label class="chk"><input type="checkbox" data-chk="topicOn" ${s.topicOn?"checked":""}><span>Themen zuteilen</span></label>
@@ -632,7 +640,7 @@ function vExtras(c){
     ${c.tables.length?`<div class="row" style="margin-top:14px">${q?'<button class="btn" data-act="seats">Tische verlosen</button>':""}<button class="btn link" data-act="notables">Plan leeren</button></div>`:""}</div>`;
 }
 /* ---------- Namensimport ---------- */
-function parseNames(text,order,firstOnly){
+function parseNames(text,order){
   let lines=text.split(/\r?\n/).map(x=>x.replace(/\u00a0/g," ")).filter(x=>x.trim());
   if(!lines.length)return [];
   const cells=l=>l.split(/\t|;/).map(x=>x.trim());
@@ -654,7 +662,6 @@ function parseNames(text,order,firstOnly){
     if(!v){v=n;n=""}
     return v?{v:v.slice(0,40),n:n.slice(0,38),sex}:null;
   }).filter(Boolean);
-  if(!firstOnly)return rows.map(r=>({name:(r.v+" "+r.n).trim(),sex:r.sex}));
   const key=s=>s.toLowerCase();
   const out=rows.map(r=>{
     const same=rows.filter(q=>q!==r&&key(q.v)===key(r.v));
@@ -667,7 +674,7 @@ function parseNames(text,order,firstOnly){
 }
 /* Doppelte Namen der Liste werden nummeriert und gemeldet, in der Klasse vorhandene übersprungen */
 function newPupils(existing){
-  const l=parseNames($("#names").value,$("#order").value,$("#firstOnly").checked),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[],skip=[],dup=new Map();
+  const l=parseNames($("#names").value,$("#order").value),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[],skip=[],dup=new Map();
   for(const r of l){
     const k=r.name.toLowerCase();
     if(have.has(k)){skip.push(r.name);continue}
@@ -698,7 +705,7 @@ function drawBeam(refit=true){
   b.innerHTML=(room?'<div class="board">Tafel</div>':"")+(exp
     ?experts(c).map(e=>`<div class="bc x"><div class="L">${e.name}</div><div>${tp(topicOf(c,"num",e.n))}${e.l.map(x=>`<div class="m c${x.gi%12}" data-x="${esc(x.id)}"><i>${letter(x.gi)}</i><span>${esc(nm(c,x.id))}</span></div>`).join("")}</div></div>`).join("")
     :c.cur.groups.map((g,i)=>g.ids.length?`<div class="bc c${i%12}${room&&!pos.at[i][2]?" lose":""}" data-g="${i}" ${room?`style="grid-column:${pos.at[i][0]};grid-row:${pos.at[i][1]}"`:""}>${big(g,i)}<div>${g.name?`<div class="gn">${esc(g.name)}</div>`:""}${room?"":tp(topicOf(c,"group",i))}${numbered(c,g).map(x=>pill(c,x,i,c.set.num,room)).join("")}</div></div>`:"").join(""));
-  const M=[["home",c.set.num?"Stammgruppen":"Gruppen"]];if(c.set.num)M.push(["exp","Experten"]);if(c.tables.length)M.push(["room","Tischplan"]);
+  const M=[["home",c.set.num?"Stammgruppen":"Gruppen"]];if(c.set.num)M.push(["exp","Expertengruppen"]);if(c.tables.length)M.push(["room","Tischplan"]);
   $("#modes").innerHTML=M.length>1?M.map(([v,t])=>`<button data-act="b-mode" data-m2="${v}" aria-pressed="${mode===v}">${t}</button>`).join(""):"";$("#modes").hidden=M.length<2;
   $("[data-act=b-undo]").disabled=!canUndo(c)||exp;
   if(refit||!fits())fit();
@@ -718,8 +725,8 @@ function openBeam(animate){
   $("[data-act=b-close]").focus({preventScroll:true});
   if(animate&&c.set.anim&&!still())play();
 }
-function closeBeam(){stopAnim();const c0=cls();sel=null;mode="home";$("#beam").hidden=true;$("#head").inert=$("#main").inert=false;
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+function closeBeam(){stopAnim();sndMenu(false);if(tDone)tReset();const c0=cls();sel=null;mode="home";$("#beam").hidden=true;$("#head").inert=$("#main").inert=false;
+  if(fullEl())fullEnd();
   render();const b=lastFocus&&$(`#main [data-act="${lastFocus}"]`);if(b)b.focus();
   if(c0.set.auto&&c0.cur&&!c0.cur.saved&&!c0.cur.skip){const u=record(c0,"");render();toast("Einteilung im Verlauf gespeichert.",u)}}
 function room(){const s=$("#stage"),p=getComputedStyle(s);return [s.clientWidth-parseFloat(p.paddingLeft)-parseFloat(p.paddingRight),s.clientHeight-parseFloat(p.paddingTop)-parseFloat(p.paddingBottom)]}
@@ -764,30 +771,74 @@ function places(c){
 }
 
 /* ---------- Timer ---------- */
-let tShow=false,tEnd=0,tLeft=null,tIv=0,tDone=false,audio=null,lock=null;
+let tShow=false,tEnd=0,tLeft=null,tIv=0,tDone=false,lock=null;
 const tNow=()=>tEnd?Math.max(0,tEnd-Date.now()):tLeft??cls().set.mins*6e4;
 function drawTimer(){
   $("#timer").hidden=!tShow;$("[data-act=t-show]").setAttribute("aria-pressed",tShow);
-  const s=Math.ceil(tNow()/1000);$("#clock").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-  $("#clock").classList.toggle("done",tDone);$("[data-act=t-go]").textContent=tEnd?"Pause":"Start";
+  const s=Math.ceil(tNow()/1000),b=$("[data-act=t-go]");$("#clock").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  $("#clock").classList.toggle("done",tDone);b.classList.toggle("stop",tDone);b.textContent=tDone?"Stopp":tEnd?"Pause":"Start";
 }
 function tick(){
-  if(tEnd&&tNow()<=0){tStop();tLeft=0;tDone=true;if(cls()&&cls().set.sound)beep();if(!beamOpen())toast("Die Zeit ist um.")}
+  if(tEnd&&tNow()<=0){tStop();tLeft=0;tDone=true;ring(db.alarm,beamOpen()?20:9);if(!beamOpen())toast("Die Zeit ist um.",tReset,"Stopp")}
   if(beamOpen())drawTimer();
 }
 function tStop(){clearInterval(tIv);tEnd=0;if(lock){lock.release().catch(()=>{});lock=null}}
+function tReset(){hush();tStop();tLeft=null;tDone=false;drawTimer()}
 function tGo(){
+  if(tDone){tReset();return}
   if(tEnd){tLeft=tNow();tStop()}
   else{
-    if(tNow()<=0)tLeft=cls().set.mins*6e4;tDone=false;tEnd=Date.now()+tNow();tIv=setInterval(tick,250);
-    /* Ton muss durch Antippen freigegeben werden; Bildschirm wach halten */
-    try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
+    if(tNow()<=0)tLeft=null;tEnd=Date.now()+tNow();tIv=setInterval(tick,250);
+    unlockAudio(); /* Bildschirm wach halten */
     if(navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>{if(tEnd)lock=l;else l.release()}).catch(()=>{});
   }
   drawTimer();
 }
-function beep(){if(!audio)return;[0,.35,.7].forEach((t,i)=>{const o=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime+t;o.frequency.value=i<2?660:880;
-  g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.35,a+.02);g.gain.exponentialRampToValueAtTime(.001,a+(i<2?.28:.8));o.connect(g).connect(audio.destination);o.start(a);o.stop(a+.9)})}
+/* + und − springen auf die nächste volle Minute, unter einer Minute bewirkt − nichts */
+function shiftT(d){
+  const s=Math.ceil(tNow()/1000),m=d>0?Math.min(99,Math.floor(s/60)+1):Math.ceil(s/60)-1;if(m<1)return;
+  hush();tDone=false;if(tEnd)tEnd=Date.now()+m*6e4;else tLeft=m*6e4;drawTimer();
+}
+
+/* ---------- Alarmton ---------- */
+let audio=null,ringing=null,ringT=0;
+const SOUNDS=[["aus","Aus"],["gong","Gong"],["wecker","Wecker"],["melodie","Melodie"]];
+/* Browser geben Ton erst nach einem Antippen frei */
+function unlockAudio(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}catch(e){}}
+/* „playback“ klingt auf dem iPad auch im Stummmodus. Nur während des Alarms, sonst würde Musik aus anderen Apps schon beim Start des Timers anhalten. */
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+function tone(out,type,f,at,len,vol,hold){
+  const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.006);
+  if(hold){g.gain.setValueAtTime(vol,at+len-.01);g.gain.linearRampToValueAtTime(0,at+len)}else g.gain.exponentialRampToValueAtTime(.0008,at+len);
+  o.connect(g).connect(out);o.start(at);o.stop(at+len+.02);
+}
+/* [Dauer eines Durchgangs in Sekunden, Tonfolge] */
+const PLAY={
+  gong:[4,(o,t)=>[[1,.5,3.9],[2.01,.42,3.2],[2.74,.3,2.4],[3.76,.2,1.7],[5.43,.12,1]].forEach(([r,v,l])=>tone(o,"sine",174.6*r,t,l,v))],
+  wecker:[1,(o,t)=>[0,.13,.26,.39].forEach(x=>tone(o,"square",2093,t+x,.075,.6,true))],
+  melodie:[2.8,(o,t)=>[[523.25,0],[659.25,.18],[783.99,.36],[1046.5,.54],[880,.9],[1046.5,1.08],[783.99,1.26],[1046.5,1.62]].forEach(([f,x],i)=>{const l=i===7?1:.42;tone(o,"triangle",f,t+x,l,.75);tone(o,"sine",f*2,t+x,l*.7,.25)})]
+};
+/* Spielt den Ton bis zu secs Sekunden, ohne Angabe einmal */
+function ring(name,secs){
+  hush();if(!PLAY[name])return;session("playback");unlockAudio();if(!audio)return;
+  const [d,fn]=PLAY[name],n=secs?Math.max(1,Math.floor(secs/d)):1,out=audio.createGain(),c=audio.createDynamicsCompressor(),t=audio.currentTime+.06;
+  out.gain.value=1.1;out.connect(c).connect(audio.destination);for(let i=0;i<n;i++)fn(out,t+i*d);
+  ringing=out;ringT=setTimeout(hush,n*d*1000+400);
+}
+function hush(){clearTimeout(ringT);if(!ringing)return;const o=ringing;ringing=null;o.gain.setTargetAtTime(0,audio.currentTime,.02);setTimeout(()=>{o.disconnect();if(!ringing)session("auto")},150)}
+function sndMenu(open){
+  const m=$("#sndm"),b=$("[data-act=t-snd]"),off=db.alarm==="aus";m.hidden=!open;b.setAttribute("aria-expanded",!!open);
+  b.setAttribute("aria-label","Alarmton: "+SOUNDS.find(s=>s[0]===db.alarm)[1]);
+  b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/>${off?'<path d="M16 9.5l5 5M21 9.5l-5 5"/>':'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/>'}</svg>`;
+  if(!open)return;
+  m.innerHTML=`<b>Alarm</b>`+SOUNDS.map(([v,t])=>`<button data-act="t-pick" data-v="${v}" aria-pressed="${db.alarm===v}">${t}</button>`).join("");
+  m.style.left="0";const r=m.getBoundingClientRect(),x=Math.max(10,Math.min(innerWidth-r.width-10,r.left));m.style.left=x-r.left+"px";
+}
+
+/* ---------- Vollbild (Safari kennt nur die Namen mit webkit) ---------- */
+const fullEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fullEnd(){const f=document.exitFullscreen||document.webkitExitFullscreen;if(f)Promise.resolve(f.call(document)).catch(()=>{})}
 
 /* ---------- Ausgabe und Sicherung ---------- */
 function toast(t,fn,txt="Rückgängig"){const e=$("#toast");e.innerHTML=`<span>${esc(t)}</span>`;if(fn){const b=document.createElement("button");b.textContent=txt;b.onclick=()=>{e.hidden=true;fn()};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,fn?9000:3500)}
@@ -847,7 +898,6 @@ function move(c,id,gi,swap){
   const R=c.cur.roles;if(swap)[R[id],R[swap]]=[R[swap]||[],R[id]||[]];else delete R[id];
   c.cur.saved=false;sync(c);sel=null;save();refresh();
 }
-const shiftT=d=>{const v=Math.max(0,Math.min(99*6e4,tNow()+d));tDone=false;if(tEnd)tEnd=Date.now()+v;else tLeft=v;drawTimer()};
 const setPressed=()=>$$(".m[data-m]").forEach(e=>e.classList.toggle("sel",e.dataset.m===sel));
 /* Speichert die Einteilung im Verlauf. Später angepasste Gruppen aktualisieren am selben Tag denselben Eintrag. Rückgabe: Rückgängig-Funktion */
 function record(c,title){
@@ -902,17 +952,19 @@ const ACT={
   "b-mix":()=>{remix(cls());openBeam(true)},
   "b-undo":()=>{doUndo(cls());glide(true,450)},
   "b-mode":d=>{if(mode===d.m2)return;sel=null;mode=d.m2;glide(true,1100)},
-  "t-show":()=>{tShow=!tShow;drawTimer();stopAnim();fit()},
+  "t-show":()=>{tShow=!tShow;sndMenu(false);drawTimer();stopAnim();fit()},
   "t-go":tGo,
-  "t-less":()=>shiftT(-6e4),"t-more":()=>shiftT(6e4),
-  "t-reset":()=>{tStop();tLeft=null;tDone=false;drawTimer()},
+  "t-less":()=>shiftT(-1),"t-more":()=>shiftT(1),
+  "t-reset":tReset,
+  "t-snd":()=>sndMenu($("#sndm").hidden),
+  "t-pick":d=>{db.alarm=d.v;save(false);sndMenu(true);$(`#sndm [data-v="${d.v}"]`).focus();if(!tDone||d.v==="aus")hush();ring(d.v,tDone?20:0)},
   reroll:()=>{const c=cls();pushUndo(c);c.cur.roles={};syncRoles(c);c.cur.saved=false;save();render();toast("Rollen neu verteilt.")},
   redraw:()=>{const c=cls();pushUndo(c);syncTopics(c,true);c.cur.saved=false;save();render();toast("Themen neu verlost.")},
   table:d=>{const c=cls(),t=+d.t;c.tables=c.tables.includes(t)?c.tables.filter(x=>x!==t):[...c.tables,t];if(c.cur)c.cur.seats=[];save();render();$(`[data-act=table][data-t="${t}"]`).focus()},
   notables:()=>{const c=cls();withUndo("Tischplan geleert.",()=>{c.tables=[];if(c.cur)c.cur.seats=[]})},
   seats:()=>{const c=cls();pushUndo(c);c.cur.seats=shuffle(c.tables.map((_,i)=>i));save();render()},
   "b-close":closeBeam,
-  "b-full":()=>{const e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(document.fullscreenElement)document.exitFullscreen();else if(f)Promise.resolve(f.call(e)).catch(()=>toast("Vollbild ist hier nicht möglich."));else toast("Vollbild ist hier nicht möglich.")},
+  "b-full":()=>{const e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(fullEl())fullEnd();else if(f)Promise.resolve(f.call(e)).catch(()=>toast("Vollbild ist hier nicht möglich."));else toast("Vollbild ist hier nicht möglich.")},
   undo:()=>{doUndo(cls());render()},
   "pick-m":d=>{const c=cls();if(!sel||sel===d.id){sel=sel?null:d.id;setPressed();return}
     const G=c.cur.groups,a=G.findIndex(g=>g.ids.includes(sel)),b=G.findIndex(g=>g.ids.includes(d.id));
@@ -947,6 +999,7 @@ document.addEventListener("click",e=>{
   if(dragged||swallow){dragged=swallow=false;return}
   if(e.detail===0)held=true;
   if(anims.length&&e.target.closest("#stage")){stopAnim();return}
+  if(!$("#sndm").hidden&&!e.target.closest(".snd"))sndMenu(false);
   const b=e.target.closest("[data-act]");if(b){if(!b.disabled)ACT[b.dataset.act](b.dataset,b);return}
   const g=sel&&e.target.closest("[data-g]");if(g)move(cls(),sel,+g.dataset.g);
 });
@@ -963,10 +1016,10 @@ document.addEventListener("change",e=>{
   else if(d.pname){const p=pup(c,d.pname);p.name=t.value.trim()||p.name;t.value=p.name;save();if(c.pupils.some(q=>q!==p&&q.name.toLowerCase()===p.name.toLowerCase()))toast(`„${p.name}“ gibt es in dieser Klasse zweimal. Ergänze einen Buchstaben des Nachnamens.`)}
   else if(d.ptags){pup(c,d.ptags).tags=[...new Set(t.value.split(",").map(x=>x.trim().slice(0,40)).filter(Boolean))];if(c.set.tag&&!allTags(c).includes(c.set.tag))c.set.tag="";save()}
   else if(d.gname){c.cur.groups[+d.gname].name=t.value=t.value.trim();save()}
-  else if(["order","firstOnly"].includes(t.id))preview();
+  else if(t.id==="order")preview();
 });
 document.addEventListener("input",e=>{if(e.target.id==="names")preview()});
-document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(sel){sel=null;setPressed()}else if(beamOpen())closeBeam()});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("#sndm").hidden)sndMenu(false);else if(sel){sel=null;setPressed()}else if(beamOpen())closeBeam()});
 addEventListener("resize",()=>{if(beamOpen()){stopAnim();fit()}});
 
 /* Ziehen mit Maus und Finger, in Haupt- und Beameransicht gleich */
@@ -995,12 +1048,14 @@ document.addEventListener("pointerdown",e=>{
   };
   addEventListener("pointermove",mv);addEventListener("pointerup",end);addEventListener("pointercancel",end);
 });
+/* Nach App-Wechsel kann iPadOS den Ton angehalten haben */
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tEnd&&audio)unlockAudio()});
 /* Start ohne Internet: sw.js muss neben der index.html liegen */
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{offline="Start ohne Internet: bereit.";const e=$("#off");if(e)e.textContent=offline}).catch(()=>{offline="Start ohne Internet: nicht eingerichtet (die Datei sw.js fehlt).";const e=$("#off");if(e)e.textContent=offline});
 if(navigator.standalone===true)document.documentElement.classList.add("app");
 /* Startbild: gut eine Sekunde, Antippen überspringt es */
 {const s=$("#splash"),end=()=>{s.classList.add("out");setTimeout(()=>s.remove(),300)};s.addEventListener("pointerdown",end);setTimeout(end,1500)}
-load();render();
+load();render();sndMenu(false);
 </script>
 </body>
 </html>
