@@ -171,6 +171,10 @@ a{color:var(--ink);font-weight:500}
 @media screen and (min-width:861px) and (max-width:1060px){header select{max-width:104px}}
 @media (min-width:600px) and (max-width:860px){header select{max-width:200px}header [data-v=backup]{order:-1;margin-left:auto}#help{margin-left:0}}
 @media (max-width:480px){.bbar{padding:6px 12px 12px;gap:7px}.bbar .seg{width:100%}.bbar .seg button{flex:auto;font-size:14px;padding:2px 4px}#timer{gap:4px}#clock{font-size:28px}[data-act=t-go]{min-width:66px}.bbar .btn{padding:4px 10px}}
+.bc.x{grid-template-columns:max-content minmax(min-content,1fr)}.bc.x .L{min-width:1.03em}
+#head .btn{position:relative}#head .btn .dot{position:absolute;right:5px;top:3px;width:11px;height:11px;border-radius:50%;background:#d0561a}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 16px;font-weight:600}.lgd span{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.lgd i{flex:none;font-style:normal;min-width:1.6em;height:1.6em;border-radius:.8em;background:var(--ink);color:#fff;display:grid;place-items:center}
+#lgd .lgd{margin:0;padding:16px 26px 0 22px;font-size:clamp(15px,2vw,26px);line-height:1.15}#print .lgd{font-size:13pt;margin-bottom:4mm}#print .lgd i{background:none;color:inherit;min-width:0;height:auto}#print .lgd i::after{content:":"}
 </style>
 </head>
 <body>
@@ -180,6 +184,7 @@ a{color:var(--ink);font-weight:500}
 <header id="head"></header>
 <main id="main"></main>
 <div id="beam" role="dialog" aria-modal="true" aria-label="Beameransicht" hidden>
+  <div id="lgd"></div>
   <div id="stage"><div id="bg"></div></div>
   <div class="bbar">
     <button class="btn" data-act="b-mix">Neu mischen</button>
@@ -199,7 +204,7 @@ a{color:var(--ink);font-weight:500}
 <script>
 "use strict";
 /* ---------- Daten ---------- */
-const KEY="gruppen-app-v1", APP="gruppen-app", VERSION="4.9";
+const KEY="gruppen-app-v1", APP="gruppen-app", VERSION="5.0";
 /* Vorführung im digitalen Heft (index.html?demo): Beispielklasse in der Beameransicht, liest und speichert nichts */
 const DEMO=location.search==="?demo";
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -213,7 +218,7 @@ const LV={"++":2,"+":1,"0":0,"-":-1,"--":-2}, LVN=["++","+","0","-","--"], lvT=v
 /* Gruppe 0 → A, 25 → Z, 26 → AA */
 const letter=i=>(i>25?letter(Math.floor(i/26)-1):"")+String.fromCharCode(65+i%26);
 const label=(g,i)=>g.name||"Gruppe "+letter(i);
-let db={app:APP,v:4,classes:[],active:null,backup:null,dirty:false,lock:true,alarm:"gong"};
+let db={app:APP,v:4,classes:[],active:null,backup:null,dirty:false,since:"",lock:true,alarm:"gong"};
 let view="groups", sel=null, ruleSel=new Set(), showAttr=false, undo=[], storeOK=true;
 
 function str(x,max=80){return typeof x==="string"?x.slice(0,max):""}
@@ -252,13 +257,15 @@ function clean(d){
       cur:cg?{groups:cg,pins:keep(c.cur.pins),saved:!!c.cur.saved,hid:str(c.cur.hid),...more(c.cur),...meta(cg,c.cur,byLevel(s))}:null,
       hist:(c.hist||[]).map(h=>{const g=grp(h.groups);return {id:str(h.id)||uid(),day:/^\d{4}-\d\d-\d\d$/.test(h.day)?h.day:today(),title:str(h.title),groups:g,...more(h),...meta(g,h,false)}})};
   });
-  return {app:APP,v:4,classes,active:classes.some(c=>c.id===d.active)?d.active:(classes[0]||{}).id||null,backup:/^\d{4}-\d\d-\d\d$/.test(d.backup)?d.backup:null,dirty:!!d.dirty,lock:bool(d.lock,true),
+  return {app:APP,v:4,classes,active:classes.some(c=>c.id===d.active)?d.active:(classes[0]||{}).id||null,backup:/^\d{4}-\d\d-\d\d$/.test(d.backup)?d.backup:null,dirty:!!d.dirty,since:/^\d{4}-\d\d-\d\d$/.test(d.since)?d.since:d.dirty?today():"",lock:bool(d.lock,true),
     /* Bis Version 4.7 gab es je Klasse nur „Ton am Ende“ */
     alarm:one({wecker:"glocke",melodie:"marimba"}[d.alarm]||d.alarm,["aus","gong","glocke","marimba","konsole"],d.classes.some(c=>c.set&&c.set.sound===false)?"aus":"gong")};
 }
 function load(){if(DEMO)return;try{const t=localStorage.getItem(KEY);if(t)db=clean(JSON.parse(t))}catch(e){if(e&&e.name==="SecurityError")storeOK=false}}
 /* mod = letzte Änderung der Klasse, syn = Stand beim letzten Austausch über eine Sicherung */
-function save(mark=true){if(mark){db.dirty=true;const c=cls();if(c)c.mod=Date.now()}if(DEMO)return;try{localStorage.setItem(KEY,JSON.stringify(db));storeOK=true}catch(e){storeOK=false}}
+/* since = Tag, seit dem es ungesicherte Änderungen gibt */
+const unsaved=()=>db.dirty&&db.since&&db.classes.length?Math.round((new Date(today())-new Date(db.since))/864e5):0,REMIND=14;
+function save(mark=true){if(mark){db.dirty=true;const c=cls();if(c)c.mod=Date.now()}if(!db.dirty)db.since="";else if(!db.since)db.since=today();if(DEMO)return;try{localStorage.setItem(KEY,JSON.stringify(db));storeOK=true}catch(e){storeOK=false}}
 const cls=()=>db.classes.find(c=>c.id===db.active);
 const pup=(c,id)=>c.pupils.find(p=>p.id===id);
 const nm=(c,id)=>(pup(c,id)||{}).name||"?";
@@ -317,6 +324,11 @@ function syncTopics(c,redo){
 function sync(c,fresh){if(!c.cur)return;if(fresh)Object.assign(c.cur,{roles:{},topics:[],seats:[]});syncRoles(c);syncTopics(c,fresh)}
 const roleOf=(c,id)=>c.set.roleOn?((c.cur.roles[id]||[]).join(", ")):"";
 const topicOf=(c,kind,i)=>c.set.topicOn&&c.set.topicFor===kind?c.cur.topics[i]||"":"";
+/* Themen je Zahl, nur wenn sie den Expertengruppen zugeordnet sind */
+const numTopics=c=>c.set.topicOn&&c.set.topicFor==="num"&&c.set.num&&c.cur?c.cur.topics:[];
+const legend=c=>{const t=numTopics(c);return t.length?`<div class="lgd" role="list" aria-label="Themen">${t.map((x,i)=>`<span role="listitem"><i>${i+1}</i>${esc(x)}</span>`).join("")}</div>`:""};
+/* Gruppen, in denen die höchste Zahl fehlt */
+const lacking=c=>c.cur.groups.map((g,i)=>g.ids.length&&g.ids.length<c.cur.k?letter(i):"").filter(Boolean);
 /* Tisch (Rasterfeld) der Gruppe i oder undefined */
 function tableOf(c,i){const t=[...c.tables].sort((a,b)=>a-b),q=c.cur.seats;return t[q.length===t.length?q[i]:i]}
 
@@ -353,7 +365,7 @@ function plan(list,s){
 }
 const planSizes=p=>p.pools?p.pools.flatMap(q=>q.sizes):p.sizes;
 function planText(sz){
-  if(!sz.length)return "Keine Schüler anwesend.";
+  if(!sz.length)return "Niemand anwesend.";
   const m={};sz.forEach(x=>m[x]=(m[x]||0)+1);
   const k=Object.keys(m).map(Number).sort((a,b)=>b-a);
   return `${sz.length} ${sz.length===1?"Gruppe":"Gruppen"}: `+k.map(x=>`${m[x]} × ${x}`).join(", ");
@@ -437,6 +449,8 @@ function build(c){
 }
 function remix(c){
   if(!c.cur)return build(c);
+  const d=drift(c),changed=d.lost.length+d.gone.length>0;if(changed)adapt(c); /* Fehlende heraus, Nachzügler hinein */
+  if(!c.cur.groups.some(g=>g.ids.length))return true;
   const ids=c.cur.groups.flatMap(g=>g.ids),list=ids.map(i=>pup(c,i)).filter(Boolean),ix=new Map(list.map((q,i)=>[q.id,i]));
   const pins=new Set(c.cur.pins.map(i=>ix.get(i)));
   const start=()=>{
@@ -444,7 +458,7 @@ function remix(c){
     return c.cur.groups.map(g=>g.ids.map(i=>ix.get(i)).map(i=>pins.has(i)?i:free.pop()));
   };
   const G=solve(c,list,start,pins);
-  pushUndo(c);
+  if(!changed)pushUndo(c);
   c.cur.groups.forEach((g,i)=>g.ids=shuffle(G[i]).map(x=>list[x].id));
   Object.assign(c.cur,{saved:false},meta(c.cur.groups,{k:topNumber(c,c.cur.groups)},byLevel(c.set)));sync(c,true);sel=null;save();return true;
 }
@@ -502,7 +516,7 @@ function render(){
   $("#head").innerHTML=`<h1 class="logo" aria-label="ShakeItUp">${LOGO}${WORD}</h1>
     ${db.classes.length?`<select id="cls" aria-label="Klasse wählen">${db.classes.map(x=>`<option value="${esc(x.id)}" ${x.id===db.active?"selected":""}>${esc(x.name)}</option>`).join("")}</select>`:""}
     ${c?`<nav>${tabs.map(([v,t])=>`<button data-act="view" data-v="${v}" ${PROT.includes(v)?"data-hold":""} ${view===v?'aria-current="page"':""}>${t}${v==="settings"&&dot(c)?'<span class="dot"></span>':""}</button>`).join("")}</nav>`:""}
-    <span class="sp"></span><button class="btn" data-act="new">Klasse anlegen</button><button class="btn" data-act="view" data-v="backup">Sicherung</button><a class="btn" id="help" href="anleitung.html" aria-label="Anleitung"><span>Anleitung</span><span>?</span></a>`;
+    <span class="sp"></span><button class="btn" data-act="new">Klasse anlegen</button><button class="btn" data-act="view" data-v="backup">Sicherung${unsaved()>=REMIND?`<span class="dot" title="Seit ${unsaved()} Tagen nicht gesichert"></span>`:""}</button><a class="btn" id="help" href="anleitung.html" aria-label="Anleitung"><span>Anleitung</span><span>?</span></a>`;
   $("#main").innerHTML=(storeOK?"":'<p class="hint">Der Browser speichert hier keine Daten. Sichere sie unter „Sicherung“ als Datei, bevor du die Seite schließt.</p>')+
     ({groups:vGroups,pupils:vPupils,extras:vExtras,settings:vSettings,history:vHistory,backup:vBackup,import:vImport,pass:vPass,new:vNew,empty:vEmpty}[view])(c);
   if($("#prev"))preview();
@@ -545,7 +559,7 @@ function vResult(c){
   const {lost,gone}=drift(c),n=a=>a.map(i=>esc(nm(c,i))).join(", ");
   return `<div class="row tools"><button class="btn" data-act="beam">Am Beamer zeigen</button><button class="btn" data-act="remix">Neu mischen</button><button class="btn" data-act="undo" ${canUndo(c)?"":"disabled"}>Rückgängig</button><button class="btn" data-act="copy">Kopieren</button><button class="btn" data-act="print">Drucken</button></div>
   ${lost.length||gone.length?`<div class="hint row" style="margin-bottom:14px"><span>${[lost.length?`Noch ohne Gruppe: ${n(lost)}.`:"",gone.length?`Fehlt, steht aber in einer Gruppe: ${n(gone)}.`:""].join(" ")}</span><button class="btn" data-act="adapt">Gruppen anpassen</button></div>`:""}
-  <div class="gs ${c.set.roleOn?"wd":""}">${c.cur.groups.map((g,i)=>`<div class="g c${i%12}" data-g="${i}">${big(g,i)}${g.name?`<div class="gn">${esc(g.name)}</div>`:""}${tp(topicOf(c,"group",i))}${numbered(c,g).map(x=>pill(c,x,i,c.set.num)).join("")}</div>`).join("")}</div>
+  ${legend(c)}<div class="gs ${c.set.roleOn?"wd":""}">${c.cur.groups.map((g,i)=>`<div class="g c${i%12}" data-g="${i}">${big(g,i)}${g.name?`<div class="gn">${esc(g.name)}</div>`:""}${tp(topicOf(c,"group",i))}${numbered(c,g).map(x=>pill(c,x,i,c.set.num)).join("")}</div>`).join("")}</div>
   <div class="row" style="margin-top:22px">${c.cur.saved?'<span class="mute">Im Verlauf gespeichert.</span>':'<input class="in" id="htitle" style="flex:1;max-width:280px" maxlength="80" placeholder="Anlass (optional)" aria-label="Anlass"><button class="btn" data-act="keep">Im Verlauf speichern</button>'}</div>
   <p class="mute small" style="margin-top:14px">Namen auf einen anderen Namen ziehen tauscht beide, auf eine freie Stelle ziehen verschiebt. Antippen geht auch: erst den Namen, dann das Ziel.</p>`;
 }
@@ -555,7 +569,7 @@ function vPupils(c){return `<div class="card"><div class="row"><label class="f" 
   ${c.pupils.length?`<p class="mute small">Leistung: ++ sehr stark, + stark, 0 mittel, − schwach, −− sehr schwach. Alle Angaben sind optional, erneutes Antippen löscht sie. Eigene Merkmale mit Komma trennen, z. B. „erklärt gut, Tablet“.</p>
   <div class="scroll"><table><thead><tr><th>Name</th><th>Leistung</th><th>w/m</th><th>Eigene Merkmale</th><th></th></tr></thead><tbody>
   ${sorted(c).map(p=>`<tr><td><input class="in" data-pname="${esc(p.id)}" value="${esc(p.name)}" maxlength="80" aria-label="Name"></td><td>${opt(p,"lvl",LVN)}</td><td>${opt(p,"sex",["w","m"])}</td><td><input class="in" data-ptags="${esc(p.id)}" value="${esc(p.tags.join(", "))}" aria-label="Eigene Merkmale von ${esc(p.name)}"></td><td><button class="btn link" data-act="delp" data-id="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">Entfernen</button></td></tr>`).join("")}</tbody></table></div>`:""}</div>
-  <div class="card"><h2>Schüler hinzufügen</h2>${importForm()}<button class="btn pri" data-act="addp">Hinzufügen</button></div>`}
+  <div class="card"><h2>Schüler*innen hinzufügen</h2>${importForm()}<button class="btn pri" data-act="addp">Hinzufügen</button></div>`}
 function missing(c){
   const s=c.set,l=present(c),o=[],m=(k,t)=>{const x=l.filter(p=>!p[k]).length;if(x)o.push(`${t}: Angabe fehlt bei ${x} von ${l.length}`)};
   if(s.level!=="egal")m("lvl","Leistung");
@@ -566,7 +580,7 @@ function vSettings(c){
   return `<div class="two"><div>
   <div class="card"><h2>Zusammensetzung</h2>
     <label class="f"><span>Leistung</span>${selc("level",s.level,[["egal","egal"],["mix","heterogen"],["homo","homogen"]])}</label>
-    ${s.level==="mix"?'<p class="mute small">Starke und Schwache in jeder Gruppe. Die 1 bekommt der stärkste Schüler, die höchste Zahl der schwächste.</p>':""}
+    ${s.level==="mix"?'<p class="mute small">Starke und Schwache in jeder Gruppe. Die 1 bekommt, wer am stärksten ist, die höchste Zahl, wer am schwächsten ist.</p>':""}
     ${tags.length?`<label class="f"><span>In jeder Gruppe mindestens eine Person mit</span>${selc("tag",tags.includes(s.tag)?s.tag:"",[["","keine Vorgabe"],...tags.map(t=>[t,t])])}</label>`:""}
     <label class="chk"><input type="checkbox" data-chk="hist" ${s.hist?"checked":""}><span>Frühere Paarungen vermeiden${c.hist.length?` (${c.hist.length} im Verlauf)`:""}</span></label>
     ${miss.length?`<p class="hint">${miss.map(esc).join("<br>")}</p>`:""}
@@ -593,7 +607,7 @@ function vHistory(c){return c.hist.length?[...c.hist].reverse().map(h=>`<div cla
   <div class="hist">${h.groups.map((g,i)=>`<div><b>${esc(label(g,i))}</b><br>${esc(g.ids.map(x=>nm(c,x)).join(", "))}</div>`).join("")}</div></div>`).join(""):'<div class="card empty"><h2>Noch nichts gespeichert</h2><p style="margin:0">Einteilungen, die du unter „Gruppen bilden“ im Verlauf speicherst, erscheinen hier. Nur gespeicherte Einteilungen zählen beim Vermeiden früherer Paarungen.</p></div>'}
 const when=t=>t?new Date(t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" Uhr":"unbekannt";
 function vBackup(){return `<div class="card empty"><h2>Sicherung speichern</h2><p>Alle Daten liegen nur in diesem Browser. Die Sicherungsdatei schützt vor Verlust und bringt die Daten auf ein anderes Gerät.</p>
-  <p class="${db.dirty&&db.classes.length?"hint":"mute"}">${db.backup?`Letzte Sicherung: ${deDate(db.backup)}.${db.dirty?" Seitdem gab es Änderungen.":""}`:"Noch keine Sicherung erstellt."}</p>
+  <p class="${db.dirty&&db.classes.length?"hint":"mute"}">${db.backup?`Letzte Sicherung: ${deDate(db.backup)}.${db.dirty?" Seitdem gab es Änderungen.":""}`:"Noch keine Sicherung erstellt."}${unsaved()>=REMIND?` Seit ${unsaved()} Tagen sind Änderungen nicht gesichert.`:""}</p>
   ${canCrypt()?`<label class="f"><span>Passwort (empfohlen)</span><input class="in" type="password" id="pw1" autocomplete="new-password"></label>
   <label class="f"><span>Passwort wiederholen</span><input class="in" type="password" id="pw2" autocomplete="new-password"></label>
   <p class="mute small">Mit Passwort ist die Datei verschlüsselt. Vergisst du das Passwort, kann sie niemand mehr öffnen.</p>`:""}
@@ -618,7 +632,7 @@ function compare(n){
 let inc=null;
 function vImport(){const L=inc.classes.map(n=>({n,r:compare(n)}));return `<div class="card empty"><h2>Welche Klassen übernehmen?</h2>
   <p>Angehakte Klassen ersetzen den Stand auf diesem Gerät. Alle anderen bleiben unverändert.</p>
-  ${L.map(({n,r})=>`<label class="chk imp"><input type="checkbox" data-imp="${esc(n.id)}" ${r.on?"checked":""} ${r.same?"disabled":""}><span><b>${esc(n.name)}</b> (${n.pupils.length} Schüler)<br><span class="${r.warn?"wtxt":""}">${r.t}</span><br><span class="mute small">Datei: ${when(n.mod)}${r.o?`<br>Dieses Gerät: ${when(r.o.mod)}`:""}</span></span></label>`).join("")||"<p>Die Datei enthält keine Klassen.</p>"}
+  ${L.map(({n,r})=>`<label class="chk imp"><input type="checkbox" data-imp="${esc(n.id)}" ${r.on?"checked":""} ${r.same?"disabled":""}><span><b>${esc(n.name)}</b> (${n.pupils.length} Schüler*innen)<br><span class="${r.warn?"wtxt":""}">${r.t}</span><br><span class="mute small">Datei: ${when(n.mod)}${r.o?`<br>Dieses Gerät: ${when(r.o.mod)}`:""}</span></span></label>`).join("")||"<p>Die Datei enthält keine Klassen.</p>"}
   <div class="row"><button class="btn pri" data-act="impgo">Übernehmen</button><button class="btn" data-act="view" data-v="backup">Abbrechen</button></div></div>`}
 function vExtras(c){
   const s=c.set,q=c.cur,n=q?(s.topicFor==="num"?q.k:q.groups.length):0,at=new Map();
@@ -641,6 +655,7 @@ function vExtras(c){
     ${s.topicOn&&!s.topics.length?'<p class="hint">Trage zuerst Themen ein.</p>':""}
     ${s.topicOn&&s.topics.length&&q&&s.topics.length!==n?`<p class="hint">${s.topics.length} ${s.topics.length===1?"Thema":"Themen"} für ${n} ${s.topicFor==="num"?"Expertengruppen":"Gruppen"}: ${s.topics.length<n?"Themen kommen mehrfach vor.":"Einige Themen bleiben übrig."}</p>`:""}
     ${s.topicOn&&s.topicFor==="num"&&!s.num?'<p class="hint">Schalte unter „Gruppen bilden“ die Zahlen ein, sonst gibt es keine Expertengruppen.</p>':""}
+    ${q&&numTopics(c).length&&lacking(c).length?`<p class="hint">In Gruppe ${lacking(c).join(", ").replace(/, ([^,]*)$/," und $1")} fehlt Thema ${q.k}. Vollständig sind alle Gruppen mit „einige Gruppen größer“ unter „Gruppen bilden“.</p>`:""}
     ${s.topicOn&&s.topicMode==="draw"&&q&&s.topics.length?'<button class="btn" data-act="redraw">Themen neu verlosen</button>':""}</div>
   </div></div>
   <div class="card"><h2>Tischplan</h2><p class="mute small">Felder antippen, an denen ein Gruppentisch steht. Oben ist die Tafel. Den fertigen Plan zeigst du in der Beameransicht.</p>
@@ -657,8 +672,11 @@ function parseNames(text,order){
   const hd=cells(lines[0]).map(x=>x.toLowerCase());
   const iv=hd.findIndex(x=>/^(vorname|rufname)/.test(x)),inn=hd.findIndex(x=>/^(nachname|familienname|name)$/.test(x)),ig=hd.findIndex(x=>/^(geschlecht|m\/w|w\/m)/.test(x));
   const header=iv>=0||inn>=0;if(header)lines=lines.slice(1);
+  /* Stehen überwiegend einzelne Vornamen in der Liste, gehören zweite Wörter zum Vornamen ("Anna Lena") */
+  const bare=l=>l.trim().replace(/^\d+[.)]?\s+/,"");
+  if(order==="auto"&&!header&&!lines.some(l=>/[\t;,]/.test(l))&&lines.filter(l=>!/\s/.test(bare(l))).length*2>=lines.length)order="f";
   const rows=lines.map(l=>{
-    let v="",n="",sex="",f=cells(l);
+    let cut=false,v="",n="",sex="",f=cells(l);
     if(header&&iv>=0){v=f[iv]||"";n=inn>=0?f[inn]||"":"";if(ig>=0){const g=(f[ig]||"").toLowerCase();sex=/^(w|f)/.test(g)?"w":/^m/.test(g)?"m":""}}
     else{
       f=f.filter(x=>x&&!/^\d+\.?$/.test(x));if(!f.length)return null;
@@ -666,17 +684,17 @@ function parseNames(text,order){
       else if(f.length===1){
         const t=f[0].replace(/^\d+[.)]?\s+/,"");
         if(t.includes(",")){const [a,...b]=t.split(",").map(x=>x.trim());if(order==="v"){v=a;n=b.join(" ")}else{n=a;v=b.join(" ")}}
-        else{const w=t.split(/\s+/);if(w.length===1)v=t;else if(order==="n"){n=w[0];v=w.slice(1).join(" ")}else{n=w.pop();v=w.join(" ")}}
+        else{const w=t.split(/\s+/);if(w.length===1)v=t;else if(order==="n"){n=w[0];v=w.slice(1).join(" ")}else{n=w.pop();v=w.join(" ");cut=n.replace(".","").length>1}}
       }else if(order==="v"){v=f[0];n=f[1]}else{n=f[0];v=f[1]}
     }
     if(!v){v=n;n=""}
-    return v?{v:v.slice(0,40),n:n.slice(0,38),sex}:null;
+    return v?{v:v.slice(0,40),n:n.slice(0,38),sex,cut}:null;
   }).filter(Boolean);
   const key=s=>s.toLowerCase();
   const out=rows.map(r=>{
     const same=rows.filter(q=>q!==r&&key(q.v)===key(r.v));
     if(/^\p{L}\.?$/u.test(r.n))return {name:r.v+" "+r.n,sex:r.sex}; /* "Ben K" bleibt, wie es getippt wurde */
-    if(!same.length||!r.n)return {name:r.v,sex:r.sex};
+    if(!same.length||!r.n)return {name:r.v,sex:r.sex,cut:r.cut};
     let k=1;while(k<r.n.length&&same.some(q=>key(q.n.slice(0,k))===key(r.n.slice(0,k))))k++;
     return {name:`${r.v} ${r.n.slice(0,k)}${k<r.n.length?".":""}`,sex:r.sex};
   });
@@ -684,19 +702,19 @@ function parseNames(text,order){
 }
 /* Doppelte Namen der Liste werden nummeriert und gemeldet, in der Klasse vorhandene übersprungen */
 function newPupils(existing){
-  const l=parseNames($("#names").value,$("#order").value),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[],skip=[],dup=new Map();
+  const l=parseNames($("#names").value,$("#order").value),have=new Set(existing.map(p=>p.name.toLowerCase())),seen=new Map(),add=[],skip=[],dup=new Map();let cut=0;
   for(const r of l){
     const k=r.name.toLowerCase();
     if(have.has(k)){skip.push(r.name);continue}
     const z=(seen.get(k)||0)+1;seen.set(k,z);if(z>1)dup.set(k,[dup.has(k)?dup.get(k)[0]:r.name,z]);
-    add.push({id:uid(),name:z>1?`${r.name} (${z})`:r.name,sex:r.sex,lvl:"",tags:[]});
+    if(r.cut)cut++;add.push({id:uid(),name:z>1?`${r.name} (${z})`:r.name,sex:r.sex,lvl:"",tags:[]});
   }
-  return {add,skip,dup:[...dup.values()]};
+  return {add,skip,cut,dup:[...dup.values()]};
 }
 const quote=a=>a.map(x=>`„${x}“`).join(", ").replace(/, ([^,]*)$/," und $1");
 function preview(){
-  const el=$("#prev");if(!el)return;const {add,skip,dup}=newPupils(view==="pupils"?cls().pupils:[]);
-  el.textContent=add.length||skip.length?`${add.length} ${add.length===1?"Name":"Namen"}${add.length?": "+add.map(p=>p.name).join(", "):""}${skip.length?` (${skip.length} bereits vorhanden, übersprungen)`:""}`:"Hier erscheint die Vorschau.";
+  const el=$("#prev");if(!el)return;const {add,skip,dup,cut}=newPupils(view==="pupils"?cls().pupils:[]);
+  el.textContent=add.length||skip.length?`${add.length} ${add.length===1?"Name":"Namen"}${add.length?": "+add.map(p=>p.name).join(", "):""}${skip.length?` (${skip.length} bereits vorhanden, übersprungen)`:""}${cut?`. Das letzte Wort jeder Zeile gilt als Nachname und wird weggelassen. Falls nicht: „Namen falsch erkannt?“`:""}`:"Hier erscheint die Vorschau.";
   const m=[];
   if(dup.length){const e=dup[0][0],one=/ \S\.?$/.test(e);
     m.push(`${dup.map(([n,z])=>`„${n}“ kommt ${z===2?"zweimal":z+"-mal"} vor`).join(", ")}. Ergänze ${one?"einen weiteren":"den ersten"} Buchstaben des Nachnamens${one?"":`, zum Beispiel „${e} K“`}.`)}
@@ -717,6 +735,7 @@ function drawBeam(refit=true){
     :c.cur.groups.map((g,i)=>g.ids.length?`<div class="bc c${i%12}${room&&!pos.at[i][2]?" lose":""}" data-g="${i}" ${room?`style="grid-column:${pos.at[i][0]};grid-row:${pos.at[i][1]}"`:""}>${big(g,i)}<div>${g.name?`<div class="gn">${esc(g.name)}</div>`:""}${room?"":tp(topicOf(c,"group",i))}${numbered(c,g).map(x=>pill(c,x,i,c.set.num,room)).join("")}</div></div>`:"").join(""));
   const M=[["home",c.set.num?"Stammgruppen":"Gruppen"]];if(c.set.num)M.push(["exp","Expertengruppen"]);if(c.tables.length)M.push(["room","Tischplan"]);
   $("#modes").innerHTML=M.length>1?M.map(([v,t])=>`<button data-act="b-mode" data-m2="${v}" aria-pressed="${mode===v}">${t}</button>`).join(""):"";$("#modes").hidden=M.length<2;
+  $("#lgd").innerHTML=exp?"":legend(c);
   $("[data-act=b-undo]").disabled=!canUndo(c)||exp;
   if(refit||!fits())fit();
 }
@@ -857,7 +876,7 @@ function fullEnd(){const f=document.exitFullscreen||document.webkitExitFullscree
 /* ---------- Ausgabe und Sicherung ---------- */
 function toast(t,fn,txt="Rückgängig"){const e=$("#toast");e.innerHTML=`<span>${esc(t)}</span>`;if(fn){const b=document.createElement("button");b.textContent=txt;b.onclick=()=>{e.hidden=true;fn()};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,fn?9000:3500)}
 function withUndo(msg,fn){const old=clone(db),v=view;fn();save();render();toast(msg,()=>{db=old;view=v;save();render()})}
-const asText=c=>c.cur.groups.map((g,i)=>g.ids.length?`${label(g,i)}${topicOf(c,"group",i)?` – ${topicOf(c,"group",i)}`:""}: ${numbered(c,g).map(x=>(c.set.num?x.t+" ":"")+nm(c,x.id)+(roleOf(c,x.id)?` (${roleOf(c,x.id)})`:"")).join(", ")}`:"").filter(Boolean).join("\n");
+const asText=c=>c.cur.groups.map((g,i)=>g.ids.length?`${label(g,i)}${topicOf(c,"group",i)?` – ${topicOf(c,"group",i)}`:""}: ${numbered(c,g).map(x=>(c.set.num?x.t+" ":"")+nm(c,x.id)+(roleOf(c,x.id)?` (${roleOf(c,x.id)})`:"")).join(", ")}`:"").concat(numTopics(c).length?"Themen: "+numTopics(c).map((x,i)=>`${i+1} ${x}`).join(", "):"").filter(Boolean).join("\n");
 async function copy(t){
   try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();const ok=document.execCommand("copy");a.remove();if(!ok){toast("Kopieren wurde vom Browser blockiert.");return}}
   toast("Gruppen kopiert.");
@@ -877,7 +896,7 @@ async function exportData(){
   const x=clone(db),stamps=new Map(db.classes.map(c=>[c.id,c.mod]));x.backup=today();x.dirty=false;x.classes.forEach(c=>c.syn=c.mod);
   let txt=JSON.stringify(x,null,1);if(pw)txt=await encrypt(txt,pw);
   const d=new Date(),name=`ShakeItUp-Sicherung_${today()}_${String(d.getHours()).padStart(2,"0")}-${String(d.getMinutes()).padStart(2,"0")}.json`,f=new File([txt],name,{type:"application/json"});
-  const done=()=>{db.classes.forEach(c=>{if(stamps.has(c.id))c.syn=stamps.get(c.id)});db.backup=today();db.dirty=db.classes.some(c=>c.mod>c.syn);save(false);if(view==="backup")render();toast("Sicherung erstellt.")};
+  const done=()=>{db.classes.forEach(c=>{if(stamps.has(c.id))c.syn=stamps.get(c.id)});db.backup=today();db.dirty=db.classes.some(c=>c.mod>c.syn);db.since="";save(false);if(view==="backup")render();toast("Sicherung erstellt.")};
   const download=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);done()};
   if(!(matchMedia("(pointer:coarse)").matches&&navigator.canShare&&navigator.canShare({files:[f]})))return download();
   const share=async again=>{try{await navigator.share({files:[f]});done()}catch(e){if(e.name==="AbortError")return;if(e.name==="NotAllowedError"&&!again)toast("Die Datei ist fertig.",()=>share(true),"Teilen");else download()}};
@@ -986,7 +1005,7 @@ const ACT={
   here:d=>{if(sel)move(cls(),sel,+d.g)},
   pin:d=>{const c=cls(),p=c.cur.pins;c.cur.pins=p.includes(d.id)?p.filter(x=>x!==d.id):[...p,d.id];save();render()},
   copy:()=>copy(asText(cls())),
-  print:()=>{const c=cls();$("#print").innerHTML=`<h1>${esc(c.name)}, ${deDate(today())}</h1><div class="pg">${c.cur.groups.map((g,i)=>g.ids.length?`<div class="pc c${i%12}"><b>${esc(label(g,i))}</b><br>${topicOf(c,"group",i)?`<i>${esc(topicOf(c,"group",i))}</i><br>`:""}${numbered(c,g).map(x=>(c.set.num?x.t+"&ensp;":"")+esc(nm(c,x.id))+(roleOf(c,x.id)?` <small>(${esc(roleOf(c,x.id))})</small>`:"")).join("<br>")}</div>`:"").join("")}</div>`;window.print()},
+  print:()=>{const c=cls();$("#print").innerHTML=`<h1>${esc(c.name)}, ${deDate(today())}</h1>${legend(c)}<div class="pg">${c.cur.groups.map((g,i)=>g.ids.length?`<div class="pc c${i%12}"><b>${esc(label(g,i))}</b><br>${topicOf(c,"group",i)?`<i>${esc(topicOf(c,"group",i))}</i><br>`:""}${numbered(c,g).map(x=>(c.set.num?x.t+"&ensp;":"")+esc(nm(c,x.id))+(roleOf(c,x.id)?` <small>(${esc(roleOf(c,x.id))})</small>`:"")).join("<br>")}</div>`:"").join("")}</div>`;window.print()},
   keep:()=>{const c=cls();record(c,$("#htitle").value.trim());render();toast("Im Verlauf gespeichert.")},
   hload:d=>{const c=cls(),{id,groups,k,sorted,roles={},topics=[],seats=[]}=clone(c.hist.find(x=>x.id===d.id));pushUndo(c);c.cur={groups,pins:[],saved:true,hid:id,k,sorted,roles,topics,seats};sync(c);view="groups";save();render()},
   hdel:d=>{const c=cls();withUndo("Einteilung gelöscht.",()=>{c.hist=c.hist.filter(h=>h.id!==d.id)})},
